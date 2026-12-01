@@ -152,6 +152,7 @@ describe('session size warning in the topic', () => {
     const summary = api.find('edit', '(📦 đã tự nén từ 182k)')?.text
     expect(summary).toStartWith('✅ Xong')
     expect(summary).toContain('🧠 60k (📦 đã tự nén từ 182k)')
+    expect(summary?.split('\n').filter(line => line.includes('đang tự nén'))).toEqual(['📦 Phiên đầy: đang tự nén ngữ cảnh rồi làm tiếp'])
     expect(summary).not.toContain('⚠️')
     expect(afterCompact).toEqual({ messages: 1, contextTokens: 60_000, contextWindow: 1_000_000 })
     expect(warnedBefore).toBe(1)
@@ -191,7 +192,10 @@ describe('session size warning in the topic', () => {
     // Assert
     expect(topic.warnings()).toHaveLength(1)
     expect(store.get(topic.key)?.usage).toEqual({ messages: 1, contextTokens: 2100, contextWindow: 1_000_000 })
-    expect(api.find('edit', '🧠 2k (📦 đã tự nén từ 182k)')).toBeDefined()
+    // the turn shows from the compaction on, not only from its first step
+    const lines = api.find('edit', '🧠 2k (📦 đã tự nén từ 182k)')?.text.split('\n') ?? []
+    expect(lines.filter(line => line.includes('đang tự nén'))).toEqual(['📦 Phiên đầy: đang tự nén ngữ cảnh rồi làm tiếp'])
+    expect(lines.indexOf('📦 Phiên đầy: đang tự nén ngữ cảnh rồi làm tiếp')).toBeLessThan(lines.indexOf('💻 Bash: tail bot.log'))
   })
 
   test('a run stopped right after Claude compacted does not keep the size from before the compaction', async () => {

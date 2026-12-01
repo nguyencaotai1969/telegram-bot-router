@@ -44,8 +44,12 @@ export interface TgMessage {
   caption?: string
   photo?: TgPhotoSize[]
   document?: TgDocument
-  /** In a topic this is the topic's creation message when the user did not reply to anything. */
+  /** A reply in the same chat and topic. In a topic this is the topic's creation message when the user did not reply to anything. */
   reply_to_message?: TgMessage
+  /** A reply to a message of another topic or chat: its media only, never its text (that comes as `quote`). */
+  external_reply?: { message_id?: number; photo?: TgPhotoSize[]; document?: TgDocument }
+  /** The part of the replied-to message the user quoted (or Telegram did, for some replies). */
+  quote?: { text: string }
   forum_topic_created?: { name: string }
 }
 

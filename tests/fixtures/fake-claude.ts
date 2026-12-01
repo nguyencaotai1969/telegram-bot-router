@@ -158,6 +158,12 @@ function step(command: string, tokens: number) {
 
 /** Like claude near its auto-compact window: the session's context is summarized, the turn goes on. */
 function compactBoundary() {
+  // like claude: "compacting" at the start, then again every 30 s while it lasts; a background sub-agent goes on meanwhile
+  const compacting = { type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId }
+  emit(compacting)
+  emit({ type: 'assistant', parent_tool_use_id: 'toolu_sub', message: { content: [{ type: 'tool_use', name: 'Grep', input: { pattern: 'x' } }] } })
+  emit(compacting)
+  emit({ type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: sessionId })
   const compact_metadata = { trigger: 'auto', pre_tokens: 182_000, post_tokens: 20_000 }
   emit({ type: 'system', subtype: 'compact_boundary', session_id: sessionId, compact_metadata })
 }

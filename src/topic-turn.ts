@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import type { LiveSessionEnd } from './claude-runner'
-import type { CompactEvent, ContextEvent, InitEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
+import type { CompactEvent, CompactingEvent, ContextEvent, InitEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
 import { ProgressStatus } from './progress-status'
 import type { BotApi } from './telegram-api'
 import { sendOutgoingFiles, takeOutgoingFiles } from './telegram-outgoing-files'
@@ -30,6 +30,7 @@ export const ACK = {
 export type PostFn = (send: () => Promise<void>) => void
 
 const OWN_TURN = '🔔 Claude tự làm tiếp: một việc chạy nền của nó vừa xong.'
+const COMPACTING = '📦 Phiên đầy: đang tự nén ngữ cảnh rồi làm tiếp'
 
 /** Answers a request at once; resolves to the reply's id, or undefined when it could not be sent. */
 export function sendAck(api: BotApi, ctx: TopicContext, text: string): Promise<number | undefined> {
@@ -64,6 +65,7 @@ export class TopicTurn {
   private sawInit = false
   private timedOut = false
   private contextTokens?: number
+  private compacting = false
   private readonly timer: ReturnType<typeof setTimeout>
   /** A message Claude took in mid-turn: the next thing it says answers it. */
   private owed?: Acked
@@ -93,7 +95,14 @@ export class TopicTurn {
   }
 
   /** One step: the turn started, Claude wrote text (its final answer if the result comes next) or called a tool, its context grew or was compacted. */
-  see(event: InitEvent | TextEvent | ToolEvent | ContextEvent | CompactEvent): void {
+  see(event: InitEvent | TextEvent | ToolEvent | ContextEvent | CompactEvent | CompactingEvent): void {
+    if (event.kind === 'compacting') {
+      // minutes with no step: the line shows Claude still works; one line for the repeats
+      if (!this.compacting) this.progress.addTool(COMPACTING)
+      this.compacting = true
+      return
+    }
+    if (event.kind !== 'tool' || !event.sub) this.compacting = false // a background sub-agent goes on while Claude compacts
     if (event.kind === 'init') {
       this.sawInit = true
     } else if (event.kind === 'compact') {

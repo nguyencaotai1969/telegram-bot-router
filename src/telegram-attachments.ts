@@ -12,12 +12,15 @@ interface Attachment {
   size?: number
 }
 
-export function hasAttachment(message: TgMessage): boolean {
+/** What a file can be fetched from: a message, or a reply's `external_reply` (another topic or chat). */
+export type AttachmentSource = Pick<TgMessage, 'message_id' | 'photo' | 'document'>
+
+export function hasAttachment(message: AttachmentSource): boolean {
   return Boolean(message.photo?.length || message.document)
 }
 
 /** Saves the photos / files of the messages into `inboxDir`; returns their absolute paths. */
-export async function downloadAttachments(api: BotApi, messages: TgMessage[], inboxDir: string): Promise<string[]> {
+export async function downloadAttachments(api: BotApi, messages: AttachmentSource[], inboxDir: string): Promise<string[]> {
   const items = messages.flatMap(attachmentsOf)
   if (items.length === 0) return []
   mkdirSync(inboxDir, { recursive: true })
@@ -51,7 +54,7 @@ export function pruneInbox(inboxDir: string, maxAgeMs: number): void {
   }
 }
 
-function attachmentsOf(message: TgMessage): Attachment[] {
+function attachmentsOf(message: AttachmentSource): Attachment[] {
   const items: Attachment[] = []
   const photo = message.photo?.at(-1) // largest size
   if (photo) items.push({ fileId: photo.file_id, name: `photo-${message.message_id}.jpg`, size: photo.file_size })

@@ -75,6 +75,20 @@ describe('stream-json events', () => {
     expect(bare).toEqual([{ kind: 'compact', preTokens: 0 }])
   })
 
+  test('the compacting status starts a turn; the status that ends it gives nothing', () => {
+    // Arrange
+    const compacting = { type: 'system', subtype: 'status', status: 'compacting', session_id: UUID }
+    const done = { type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: UUID }
+
+    // Act
+    const events = parseStreamLine(JSON.stringify(compacting))
+
+    // Assert
+    expect(events).toEqual([{ kind: 'compacting' }])
+    expect(events.every(startsTurn)).toBe(true)
+    expect(parseStreamLine(JSON.stringify(done))).toEqual([])
+  })
+
   test('garbage and a session id that is not a UUID give nothing', () => {
     expect(parseStreamLine('not json')).toEqual([])
     expect(parseStreamLine('[1,2]')).toEqual([])

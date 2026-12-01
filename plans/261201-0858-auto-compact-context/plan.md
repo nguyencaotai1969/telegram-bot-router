@@ -32,6 +32,11 @@ Phiên của topic gần ngưỡng token thì tự tóm tắt ngữ cảnh cũ r
 - [x] 6. Review: sửa nén lúc chưa có lượt mở bị bỏ sót, và cỡ ngữ cảnh cũ còn lại sau khi nén rồi bị /stop
   (2 test hồi quy, đã thấy hỏng trước khi sửa). 163/163 test qua.
 
+- [x] 7. Sửa lỗi: nén mất 30 giây–2 phút mà Telegram không hiện gì (Claude tự làm tiếp rồi nén ngay thì chưa có cả tin 🔔).
+  Claude Code báo `{"type":"system","subtype":"status","status":"compacting"}` lúc bắt đầu nén, lặp lại mỗi 30 giây, chỉ ở luồng chính
+  (sub-agent có `onCompactEvent: undefined`). Router coi đó là Claude bắt đầu lượt và thêm dòng
+  `📦 Phiên đầy: đang tự nén ngữ cảnh rồi làm tiếp` (một lần) vào tin tiến độ.
+
 ## Rủi ro
 - Tên biến / định dạng `compact_boundary` có thể đổi giữa các bản Claude Code → parse mềm: thiếu thì chỉ mất dòng 📦, không lỗi.
 - Bản tóm tắt có thể làm mất chi tiết nhỏ của các tin cũ (cách Claude Code vẫn làm khi đầy cửa sổ).

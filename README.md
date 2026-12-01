@@ -103,6 +103,8 @@ Claude is told to write a line `📎 <path>` (optionally `📎 <path> | caption`
 
 Photos and files you send are saved in `data/inbox/` (deleted after 7 days) and their paths are given to Claude to read.
 
+Reply (Telegram's Reply) to a message, photo or file, and Claude gets that message too: its text quoted as context (not as a new instruction) and its photo or file to read. Quote part of the message and Claude gets just that part. Replying to a message of another topic or chat works too, but Telegram passes on only its photo / file and the quoted part, never its full text.
+
 ## Commands
 
 | Command | What it does |
