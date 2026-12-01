@@ -45,6 +45,8 @@ export interface TurnOutcome {
   sawInit: boolean
   /** Context size after the turn's last main-thread model call. */
   contextTokens?: number
+  /** Claude compacted the session's context during the turn: its size before (0 if not said). */
+  compactedFrom?: number
 }
 
 /** Past this many messages the answer is sent as a .txt file instead. */

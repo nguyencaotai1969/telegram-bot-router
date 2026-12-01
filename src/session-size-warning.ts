@@ -57,21 +57,23 @@ export function warningText(usage: SessionUsage): string {
 export function sessionSizeReport(
   store: TopicStore,
   key: string,
-  outcome: Pick<TurnOutcome, 'result' | 'contextTokens' | 'sawInit'>,
+  outcome: Pick<TurnOutcome, 'result' | 'contextTokens' | 'sawInit' | 'compactedFrom'>,
   limits: SessionLimits,
 ): SessionSizeReport | undefined {
   const sessionId = outcome.result?.sessionId ?? (outcome.sawInit ? store.get(key)?.sessionId : undefined)
   if (!sessionId) return undefined
   let warn = false
   const update = (current: SessionUsage | undefined): SessionUsage => {
+    // A compacted session starts over small: its size from before, its message count and its warning are gone.
+    const before = outcome.compactedFrom === undefined ? current : undefined
     const next: SessionUsage = {
-      messages: (current?.messages ?? 0) + 1,
-      contextTokens: outcome.contextTokens ?? current?.contextTokens ?? 0,
+      messages: (before?.messages ?? 0) + 1,
+      contextTokens: outcome.contextTokens ?? before?.contextTokens ?? 0,
     }
     const window = outcome.result?.contextWindow ?? current?.contextWindow
     if (window) next.contextWindow = window
-    warn = !current?.warned && isOverLimit(next, limits)
-    if (warn || current?.warned) next.warned = true
+    warn = !before?.warned && isOverLimit(next, limits)
+    if (warn || before?.warned) next.warned = true
     return next
   }
   let usage: SessionUsage | undefined
@@ -83,8 +85,10 @@ export function sessionSizeReport(
   }
   if (!usage) return undefined
   const size = usage.contextTokens ? ` · 🧠 ${formatTokens(usage.contextTokens)}` : ''
+  const from = outcome.compactedFrom ? ` từ ${formatTokens(outcome.compactedFrom)}` : ''
+  const compacted = outcome.compactedFrom === undefined ? '' : ` (📦 đã tự nén${from})`
   return {
-    suffix: `${size}${isOverLimit(usage, limits) ? '\n⚠️ Phiên đã nặng: gõ /new để mở phiên mới' : ''}`,
+    suffix: `${size}${compacted}${isOverLimit(usage, limits) ? '\n⚠️ Phiên đã nặng: gõ /new để mở phiên mới' : ''}`,
     ...(warn ? { warning: warningText(usage) } : {}),
   }
 }

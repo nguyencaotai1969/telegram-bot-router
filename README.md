@@ -20,6 +20,7 @@
 - 🔔 **Claude keeps going on its own** when a background job (tests, build, agent) finishes.
 - ⏳ **Live progress**: one message is edited to show Claude's latest steps.
 - 🧠 **Session-size warnings** (tokens and message count), with a one-tap `/new`.
+- 📦 **Auto-compact**: near `AUTO_COMPACT_TOKENS` (200k) Claude summarizes its own context and keeps going, even mid-task, so each message stays cheap.
 - 🎛️ **Per-topic model** with `/model` buttons.
 - 🔌 **Per-topic API server** (IP/domain, port, token) with connection test and `/enable-api` `/disable-api`: `/api`.
 - 🧩 **Per-project skills** with `/skills` buttons: pick Ponytail or ClaudeKit skills to copy into the project.
@@ -102,6 +103,8 @@ Claude is told to write a line `📎 <path>` (optionally `📎 <path> | caption`
 
 Photos and files you send are saved in `data/inbox/` (deleted after 7 days) and their paths are given to Claude to read.
 
+Reply (Telegram's Reply) to a message, photo or file, and Claude gets that message too: its text quoted as context (not as a new instruction) and its photo or file to read. Quote part of the message and Claude gets just that part. Replying to a message of another topic or chat works too, but Telegram passes on only its photo / file and the quoted part, never its full text.
+
 ## Commands
 
 | Command | What it does |
@@ -135,6 +138,7 @@ Photos and files you send are saved in `data/inbox/` (deleted after 7 days) and 
 | `STALE_MESSAGE_MINUTES` | `10` | Messages older than this when the bot starts are skipped |
 | `CONTEXT_WARN_TOKENS` | `200000` | Warn when the session context passes this (`0` = off) |
 | `SESSION_WARN_MESSAGES` | `20` | Warn when the session passes this many messages (`0` = off) |
+| `AUTO_COMPACT_TOKENS` | `200000` | Claude compacts the session's context near this size, also on 1M-context models; it overrides Claude Code's own `autoCompactWindow` setting (`0` = leave it to Claude Code; else at least `100000`) |
 | `ROUTER_DATA_DIR` | `./data` | Where state, inbox and lock file live |
 
 ## Security

@@ -3,10 +3,12 @@
 //   SLOW: the turn takes 30 s · WAIT: the turn waits (≤5 s) for another message to join it
 //   CRASH: exits 3 · EXIT_AFTER: exits after answering · LONG: a 30 000-char answer · MEDIUM: ~9 000 chars
 //   CONTEXT=<n>: context size reported · NOISY_STDERR: stderr noise after the answer
+//   COMPACT: Claude compacts its context (from 182 000 tokens) after the first step, then goes on
 //   ASK (in a message read mid-turn): answered at once with "heard:<it>", then one more step
 //   ATTACH=<path>: names the file in a 📎 line mid-turn and in the answer, plus a missing one
 //   BACKGROUND: after answering, a background task "finishes" and Claude begins a turn by itself
-//     (BACKGROUND_WAIT: that turn waits ≤5 s for a message to join it); it answers "bg-done|…"
+//     (BACKGROUND_WAIT: that turn waits ≤5 s for a message to join it; BACKGROUND_SQUEEZE: it
+//     compacts before its first step); it answers "bg-done|…"
 //   SUBAGENT: a background sub-agent's tool calls land just before the result line and after it
 //   `--resume deadbeef-…`: a session that no longer exists (fails at start, like claude)
 import { existsSync, readFileSync } from 'node:fs'
@@ -92,6 +94,7 @@ for (let prompt = await nextMessage(); prompt !== undefined; prompt = await next
   const said = (text: string) =>
     emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text }], usage: usage(contextTokens) } })
   step('npm test', contextTokens - 500)
+  if (prompt.includes('COMPACT')) compactBoundary()
   const attach = /ATTACH=(\S+)/.exec(prompt)?.[1]
   if (attach) {
     said(`Ảnh giữa chừng:\n📎 ${attach} | giữa chừng`)
@@ -126,6 +129,7 @@ for (let prompt = await nextMessage(); prompt !== undefined; prompt = await next
     `api:${apiEnv.ANTHROPIC_BASE_URL || '-'}`,
     `apitoken:${apiEnv.ANTHROPIC_AUTH_TOKEN || '-'}`,
     `plugin:${process.env.TELEGRAM_STATE_DIR ?? '-'}`,
+    `compactwindow:${process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ?? '-'}`,
   ]
   // LONG: sent as a file · MEDIUM: three Telegram messages, the last one ending with the facts
   const files = attach ? `\n\n📎 ${attach} | cuối\n📎 ${attach}.missing.png` : ''
@@ -141,7 +145,7 @@ for (let prompt = await nextMessage(); prompt !== undefined; prompt = await next
   // A successful turn whose stderr happens to contain the stale-session phrase must not run again.
   if (prompt.includes('NOISY_STDERR')) process.stderr.write('warning: No conversation found in cache\n')
   if (prompt.includes('EXIT_AFTER')) process.exit(0)
-  if (prompt.includes('BACKGROUND')) await ownTurn(prompt.includes('BACKGROUND_WAIT'))
+  if (prompt.includes('BACKGROUND')) await ownTurn(prompt.includes('BACKGROUND_WAIT'), prompt.includes('BACKGROUND_SQUEEZE'))
 }
 process.exit(0)
 
@@ -152,12 +156,25 @@ function step(command: string, tokens: number) {
   emit({ type: 'user', message: { content: [{ type: 'tool_result', content: 'ok' }] } })
 }
 
+/** Like claude near its auto-compact window: the session's context is summarized, the turn goes on. */
+function compactBoundary() {
+  // like claude: "compacting" at the start, then again every 30 s while it lasts; a background sub-agent goes on meanwhile
+  const compacting = { type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId }
+  emit(compacting)
+  emit({ type: 'assistant', parent_tool_use_id: 'toolu_sub', message: { content: [{ type: 'tool_use', name: 'Grep', input: { pattern: 'x' } }] } })
+  emit(compacting)
+  emit({ type: 'system', subtype: 'status', status: null, compact_result: 'success', session_id: sessionId })
+  const compact_metadata = { trigger: 'auto', pre_tokens: 182_000, post_tokens: 20_000 }
+  emit({ type: 'system', subtype: 'compact_boundary', session_id: sessionId, compact_metadata })
+}
+
 /** Like claude when a background task it started finishes while it is idle: it begins a turn by itself. */
-async function ownTurn(waitForMessage: boolean) {
+async function ownTurn(waitForMessage: boolean, compactFirst: boolean) {
   await Bun.sleep(300)
   turn++
   emit({ type: 'system', subtype: 'task_notification', task_id: 'bg1', status: 'completed', session_id: sessionId })
   emit({ type: 'system', subtype: 'init', session_id: sessionId, cwd: process.cwd(), model: `claude-${model ?? 'default'}-test` })
+  if (compactFirst) compactBoundary() // like claude: before the turn's first model call, while no turn shows yet
   step('tail bot.log', 2000)
   if (waitForMessage) for (const end = Date.now() + 5000; inbox.length === 0 && Date.now() < end; ) await Bun.sleep(10)
   const joined = inbox.splice(0)

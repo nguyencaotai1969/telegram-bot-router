@@ -126,6 +126,7 @@ export function testConfig(dataDir: string, extra: Partial<RouterConfig> = {}): 
     staleMessageMs: 10 * 60_000,
     contextWarnTokens: 200_000,
     sessionWarnMessages: 20,
+    autoCompactTokens: 200_000,
     dataDir,
     claudeDir: join(dataDir, 'claude-home'),
     ...extra,

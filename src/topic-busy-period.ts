@@ -3,7 +3,7 @@ import { type ClaudeEvent, startsTurn } from './claude-stream-events'
 import { requestPrompt } from './run-prompt'
 import type { JobControl } from './run-scheduler'
 import { type ClaudeProcess, claudeProcessFor, type ProcessOwner } from './topic-claude-process'
-import { restartWithoutSession, saveTopicSession, sessionWasGone } from './topic-claude-process'
+import { restartWithoutSession, saveTopicSession, sessionWasGone, takeCompaction } from './topic-claude-process'
 import type { Conversation } from './topic-conversations'
 import { errorText, type RunDeps, type RunInput } from './topic-run'
 import { type Acked, ACK, editAck, type Entry, ownTurnStatus, type PostFn, queuePost, sendAck, TopicTurn } from './topic-turn'
@@ -101,7 +101,7 @@ export class BusyPeriod implements ProcessOwner {
     } else if (turn) {
       // what Claude has not taken in yet makes it start its next turn by itself
       this.turn = undefined
-      turn.answered(event)
+      turn.answered(event, takeCompaction(this.proc))
       if (this.unread[0]) this.openTurn(this.unread[0])
     }
   }
@@ -122,7 +122,7 @@ export class BusyPeriod implements ProcessOwner {
     for (const entry of this.unread.splice(0)) {
       if (entry !== turn?.first) this.note(entry, this.stopping ? ACK.dropped : ACK.unreadLost)
     }
-    turn?.cutShort(end, this.stopping)
+    turn?.cutShort(end, this.stopping, takeCompaction(proc))
     this.finishIfIdle()
   }
 

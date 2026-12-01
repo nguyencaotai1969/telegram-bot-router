@@ -22,7 +22,7 @@ export const GUIDE = [
   '/bind <thư mục> — gắn topic với thư mục dự án. Gõ /bind không kèm gì để xem đang gắn thư mục nào.',
   '/unbind — bỏ gắn topic (không xoá gì trong thư mục).',
   '/status — xem dự án, phiên, model, API, việc đang chạy.',
-  '/new — bắt đầu cuộc trò chuyện mới, Claude quên ngữ cảnh cũ. Nên dùng khi phiên quá dài (bot sẽ nhắc).',
+  '/new — bắt đầu cuộc trò chuyện mới, Claude quên ngữ cảnh cũ. Nên dùng khi phiên quá dài (bot sẽ nhắc). Phiên quá lớn thì Claude tự nén ngữ cảnh (📦) rồi làm tiếp.',
   '/stop — dừng việc đang chạy và tắt Claude của topic. Tin sau mở lại, vẫn nhớ ngữ cảnh.',
   '/topics — các topic đã gắn dự án trong group.',
   '',
