@@ -69,6 +69,7 @@ describe('message router', () => {
     expect(reply.text).toContain('nested:no')
     expect(reply.text).toContain('perm:skip')
     expect(reply.text).toContain(`plugin:${join(dir, 'telegram-plugin-off')}`)
+    expect(reply.text).toContain('compactwindow:200000')
     expect(reply.text).toContain('resumed:-')
     await waitFor(() => api.find('edit', '✅ Xong'))
     expect(api.find('edit', '💻 Bash: npm test')).toBeDefined()

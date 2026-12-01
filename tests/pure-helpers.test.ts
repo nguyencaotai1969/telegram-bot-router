@@ -3,7 +3,7 @@ import { BOT_COMMANDS, PRIVATE_COMMANDS, SETUP_COMMANDS } from '../src/bot-comma
 import { claudeArgs, claudeChildEnv } from '../src/claude-runner'
 import { describeToolUse, oneLine, parseStreamLine, startsTurn } from '../src/claude-stream-events'
 import { parseCommand } from '../src/command-parse'
-import { loadConfig, parseIdList } from '../src/config'
+import { autoCompactEnv, loadConfig, parseIdList } from '../src/config'
 import { MediaGroupCollector } from '../src/media-group-collector'
 import { splitForTelegram } from '../src/reply-text-chunks'
 import { safeFileName } from '../src/telegram-attachments'
@@ -59,6 +59,20 @@ describe('stream-json events', () => {
     expect(parseStreamLine(JSON.stringify(replay))).toEqual([{ kind: 'replay' }])
     expect(parseStreamLine(JSON.stringify(toolResult))).toEqual([])
     expect(parseStreamLine(JSON.stringify(plain))).toEqual([])
+  })
+
+  test('a compaction reads as the context size it started from, 0 when not said', () => {
+    // Arrange
+    const compact_metadata = { trigger: 'auto', pre_tokens: 95_287, post_tokens: 28_403 }
+    const boundary = { type: 'system', subtype: 'compact_boundary', session_id: UUID, compact_metadata }
+
+    // Act
+    const events = parseStreamLine(JSON.stringify(boundary))
+    const bare = parseStreamLine(JSON.stringify({ type: 'system', subtype: 'compact_boundary' }))
+
+    // Assert
+    expect(events).toEqual([{ kind: 'compact', preTokens: 95_287 }])
+    expect(bare).toEqual([{ kind: 'compact', preTokens: 0 }])
   })
 
   test('garbage and a session id that is not a UUID give nothing', () => {
@@ -174,6 +188,22 @@ describe('config', () => {
       sessionWarnMessages: 5,
     })
     expect(() => loadConfig({ ...base, CONTEXT_WARN_TOKENS: '150k' })).toThrow('CONTEXT_WARN_TOKENS')
+  })
+
+  test('auto compact: 200k by default, 0 leaves it to Claude Code, under 100k is refused', () => {
+    // Arrange
+    const base = { TELEGRAM_BOT_TOKEN: token, ALLOWED_USER_IDS: '1' }
+
+    // Act
+    const byDefault = autoCompactEnv(loadConfig(base))
+    const off = autoCompactEnv(loadConfig({ ...base, AUTO_COMPACT_TOKENS: '0' }))
+    const custom = autoCompactEnv(loadConfig({ ...base, AUTO_COMPACT_TOKENS: '300000' }))
+
+    // Assert
+    expect(byDefault).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' })
+    expect(off).toEqual({})
+    expect(custom).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' })
+    expect(() => loadConfig({ ...base, AUTO_COMPACT_TOKENS: '50000' })).toThrow('AUTO_COMPACT_TOKENS')
   })
 
   test('id lists', () => {

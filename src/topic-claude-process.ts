@@ -1,6 +1,6 @@
 import { ClaudeLiveSession, type LiveSessionEnd } from './claude-runner'
 import { type ClaudeEvent, startsTurn } from './claude-stream-events'
-import { pluginOffEnv } from './config'
+import { autoCompactEnv, pluginOffEnv } from './config'
 import { apiEnv, apiSignature, writeApiSettings } from './topic-api-settings'
 import type { Conversation } from './topic-conversations'
 import { errorText, type RunDeps } from './topic-run'
@@ -29,7 +29,16 @@ export interface ClaudeProcess {
   apiSignature: string
   /** The model Claude reports it runs on (from its init line), e.g. claude-opus-5-5. */
   runningModel?: string
+  /** Claude compacted the session since a turn last closed (maybe with no turn open): the size before, 0 if not said. */
+  compactedFrom?: number
   owner: ProcessOwner
+}
+
+/** The compaction Claude did since a turn last closed: it goes to the turn closing now. */
+export function takeCompaction(proc: ClaudeProcess | undefined): number | undefined {
+  const from = proc?.compactedFrom
+  if (proc) proc.compactedFrom = undefined
+  return from
 }
 
 /** The model the topic's Claude should run on: the one chosen with /model, else CLAUDE_MODEL. */
@@ -117,11 +126,12 @@ export function startClaudeProcess(
       settingsFile: env && writeApiSettings(deps.config.dataDir, conv.key, env),
       cwd,
       sessionId,
-      extraEnv: pluginOffEnv(deps.config.dataDir),
+      extraEnv: { ...pluginOffEnv(deps.config.dataDir), ...autoCompactEnv(deps.config) },
       // What a process prints after the router killed it is no longer news: its end reports the turn.
       onEvent: event => {
         if (live.killed) return
         if (event.kind === 'init' && event.model) proc.runningModel = event.model
+        if (event.kind === 'compact') proc.compactedFrom = event.preTokens
         // A background task Claude started has finished and it works again, its busy period long over.
         if (proc.owner.finished && startsTurn(event)) deps.conversations.adoptOwnTurn(deps, conv, proc)
         proc.owner.onEvent(event)

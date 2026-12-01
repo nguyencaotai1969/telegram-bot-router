@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import type { LiveSessionEnd } from './claude-runner'
-import type { ContextEvent, InitEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
+import type { CompactEvent, ContextEvent, InitEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
 import { ProgressStatus } from './progress-status'
 import type { BotApi } from './telegram-api'
 import { sendOutgoingFiles, takeOutgoingFiles } from './telegram-outgoing-files'
@@ -92,10 +92,12 @@ export class TopicTurn {
     this.owed = entry
   }
 
-  /** One step: the turn started, Claude wrote text (its final answer if the result comes next) or called a tool, its context grew. */
-  see(event: InitEvent | TextEvent | ToolEvent | ContextEvent): void {
+  /** One step: the turn started, Claude wrote text (its final answer if the result comes next) or called a tool, its context grew or was compacted. */
+  see(event: InitEvent | TextEvent | ToolEvent | ContextEvent | CompactEvent): void {
     if (event.kind === 'init') {
       this.sawInit = true
+    } else if (event.kind === 'compact') {
+      this.contextTokens = undefined // gone with the compaction; Claude's next call tells the new size
     } else if (event.kind === 'context') {
       this.contextTokens = event.tokens
     } else if (event.kind === 'text') {
@@ -109,17 +111,18 @@ export class TopicTurn {
   }
 
   /** Claude answered: the result line, which holds its last text. Reported after the topic's earlier posts. */
-  answered(result: ResultEvent): void {
+  answered(result: ResultEvent, compactedFrom?: number): void {
     this.close()
     const { timedOut, contextTokens } = this
-    this.report({ result, exitCode: null, stderrTail: '', stopped: false, timedOut, sawInit: true, contextTokens })
+    this.report({ result, exitCode: null, stderrTail: '', stopped: false, timedOut, sawInit: true, contextTokens, compactedFrom })
   }
 
   /** The process ended first: /stop, the time limit, a crash. */
-  cutShort(end: LiveSessionEnd, stopped: boolean): void {
+  cutShort(end: LiveSessionEnd, stopped: boolean, compactedFrom?: number): void {
     this.close()
     const { timedOut, contextTokens } = this
-    this.report({ exitCode: end.exitCode, stderrTail: end.stderrTail, stopped, timedOut, sawInit: this.sawInit || end.sawInit, contextTokens })
+    const sawInit = this.sawInit || end.sawInit
+    this.report({ exitCode: end.exitCode, stderrTail: end.stderrTail, stopped, timedOut, sawInit, contextTokens, compactedFrom })
   }
 
   private report(outcome: TurnOutcome): void {

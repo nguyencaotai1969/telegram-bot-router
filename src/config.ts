@@ -14,6 +14,7 @@ export const ROUTER_ENV_KEYS = [
   'STALE_MESSAGE_MINUTES',
   'CONTEXT_WARN_TOKENS',
   'SESSION_WARN_MESSAGES',
+  'AUTO_COMPACT_TOKENS',
   'ROUTER_DATA_DIR',
 ] as const
 
@@ -33,6 +34,8 @@ export interface RouterConfig {
   contextWarnTokens: number
   /** Warn once a session has answered this many messages (0 = never). */
   sessionWarnMessages: number
+  /** Claude summarizes its session's context by itself once it nears this many tokens (0 = Claude Code's default, near the model's full window). */
+  autoCompactTokens: number
   dataDir: string
   /** Claude Code's own folder (~/.claude, or CLAUDE_CONFIG_DIR): where /skills finds the skills it offers. */
   claudeDir: string
@@ -69,6 +72,14 @@ export function pluginOffEnv(dataDir: string): Record<string, string> {
   return { TELEGRAM_STATE_DIR: join(dataDir, 'telegram-plugin-off') }
 }
 
+/** Claude Code under this size reads it as 100k. */
+const MIN_AUTO_COMPACT_TOKENS = 100_000
+
+/** Makes the topic's Claude compact its context (its own /compact) near `autoCompactTokens`, also mid-task. */
+export function autoCompactEnv(config: Pick<RouterConfig, 'autoCompactTokens'>): Record<string, string> {
+  return config.autoCompactTokens > 0 ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(config.autoCompactTokens) } : {}
+}
+
 /** A model alias (`opus`) or full name (`claude-opus-5-5`, `…[1m]`): safe to pass to `--model`. */
 export function isModelName(value: unknown): value is string {
   return typeof value === 'string' && /^[\w.\-[\]]{1,64}$/.test(value)
@@ -99,6 +110,10 @@ export function loadConfig(env: Env = process.env): RouterConfig {
   const claudeModel = env.CLAUDE_MODEL?.trim() || undefined
   if (claudeModel && !isModelName(claudeModel)) throw new Error('CLAUDE_MODEL không hợp lệ')
   const claudeBinary = claudeBinaryLocator(env.CLAUDE_BIN?.trim() || undefined)
+  const autoCompactTokens = boundedInt(env, 'AUTO_COMPACT_TOKENS', 200_000, 0, 10_000_000)
+  if (autoCompactTokens > 0 && autoCompactTokens < MIN_AUTO_COMPACT_TOKENS) {
+    throw new Error(`AUTO_COMPACT_TOKENS phải là 0 (tắt) hoặc từ ${MIN_AUTO_COMPACT_TOKENS} trở lên`)
+  }
   return {
     botToken,
     allowedUserIds,
@@ -113,6 +128,7 @@ export function loadConfig(env: Env = process.env): RouterConfig {
     staleMessageMs: boundedInt(env, 'STALE_MESSAGE_MINUTES', 10, 1, 7 * 24 * 60) * 60_000,
     contextWarnTokens: boundedInt(env, 'CONTEXT_WARN_TOKENS', 200_000, 0, 10_000_000),
     sessionWarnMessages: boundedInt(env, 'SESSION_WARN_MESSAGES', 20, 0, 10_000),
+    autoCompactTokens,
     dataDir: resolve(env.ROUTER_DATA_DIR?.trim() || join(import.meta.dir, '..', 'data')),
     claudeDir: resolve(env.CLAUDE_CONFIG_DIR?.trim() || join(homedir(), '.claude')),
   }

@@ -137,6 +137,27 @@ describe('session size warning in the topic', () => {
     expect(api.find('edit', '· 🧠 1k')?.text).toStartWith('✅ Xong')
   })
 
+  test('a run in which Claude compacts its context says so, and the session counts and warns from scratch', async () => {
+    // Arrange: three runs reach the message limit and warn
+    const topic = await boundTopic()
+    for (const text of ['small c1', 'small c2', 'small c3']) await topic.runToEnd(text)
+    const warnedBefore = topic.warnings().length
+
+    // Act
+    await topic.runToEnd('COMPACT CONTEXT=60000 squeezed')
+    const afterCompact = store.get(topic.key)?.usage
+    for (const text of ['small c4', 'small c5']) await topic.runToEnd(text)
+
+    // Assert
+    const summary = api.find('edit', '(📦 đã tự nén từ 182k)')?.text
+    expect(summary).toStartWith('✅ Xong')
+    expect(summary).toContain('🧠 60k (📦 đã tự nén từ 182k)')
+    expect(summary).not.toContain('⚠️')
+    expect(afterCompact).toEqual({ messages: 1, contextTokens: 60_000, contextWindow: 1_000_000 })
+    expect(warnedBefore).toBe(1)
+    expect(topic.warnings()).toHaveLength(2) // the compacted session reached the limit again
+  })
+
   test('a stopped run still counts the context it reached', async () => {
     // Arrange
     const topic = await boundTopic()
@@ -153,6 +174,43 @@ describe('session size warning in the topic', () => {
     expect(store.get(topic.key)?.usage).toMatchObject({ messages: 1, contextTokens: 299_500 })
     expect(api.find('edit', '⏹️ Đã dừng ·')?.text).toContain('🧠 300k')
     expect(topic.warnings()).toHaveLength(1)
+  })
+
+  test('a compaction before the first step of a turn Claude begins by itself still starts the session over', async () => {
+    // Arrange: the third message reaches the limit and warns; then Claude goes on by itself
+    const topic = await boundTopic()
+    await topic.runToEnd('small s1')
+    await topic.runToEnd('small s2')
+
+    // Act
+    await topic.runToEnd('BACKGROUND_SQUEEZE small s3')
+    const ownTurnAnswer = (item: (typeof api.log)[number]) => item.kind === 'send' && item.threadId === topic.threadId && item.text.startsWith('bg-done')
+    await waitFor(() => api.log.find(ownTurnAnswer))
+    await waitFor(() => !conversations.busy(scheduler, topic.key))
+
+    // Assert
+    expect(topic.warnings()).toHaveLength(1)
+    expect(store.get(topic.key)?.usage).toEqual({ messages: 1, contextTokens: 2100, contextWindow: 1_000_000 })
+    expect(api.find('edit', '🧠 2k (📦 đã tự nén từ 182k)')).toBeDefined()
+  })
+
+  test('a run stopped right after Claude compacted does not keep the size from before the compaction', async () => {
+    // Arrange
+    const topic = await boundTopic()
+    await topic.send('SLOW COMPACT CONTEXT=300000 squeeze then stop')
+    await waitFor(() => store.get(topic.key)?.sessionId)
+    await Bun.sleep(300)
+
+    // Act
+    await topic.send('/stop')
+    await waitFor(() => !scheduler.status(topic.key).busy)
+
+    // Assert
+    const summary = api.log.find(item => item.kind === 'edit' && item.text.startsWith('⏹️ Đã dừng') && item.text.includes('📦'))
+    expect(summary?.text).toContain('(📦 đã tự nén từ 182k)')
+    expect(summary?.text).not.toContain('🧠 300k')
+    expect(store.get(topic.key)?.usage).toEqual({ messages: 1, contextTokens: 0 })
+    expect(topic.warnings()).toHaveLength(0)
   })
 
   test('when state.json cannot be written, the answer still arrives and the run finishes', async () => {

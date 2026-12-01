@@ -17,6 +17,9 @@ export interface ResultEvent {
 /** Tokens the session's context holds after one main-thread model call. */
 export type ContextEvent = { kind: 'context'; tokens: number }
 
+/** Claude summarized the session's context to go on smaller (near the limit, or /compact): its size before, 0 if not said. */
+export type CompactEvent = { kind: 'compact'; preTokens: number }
+
 /** Claude took in one message the router wrote to its stdin (`--replay-user-messages`). */
 export type ReplayEvent = { kind: 'replay' }
 
@@ -29,7 +32,7 @@ export type TextEvent = { kind: 'text'; text: string }
 /** A tool call, as one line for the progress message. `sub`: a sub-agent's, which may go on after the turn's result. */
 export type ToolEvent = { kind: 'tool'; line: string; sub: boolean }
 
-export type ClaudeEvent = InitEvent | ToolEvent | TextEvent | ReplayEvent | ContextEvent | ResultEvent
+export type ClaudeEvent = InitEvent | ToolEvent | TextEvent | ReplayEvent | ContextEvent | CompactEvent | ResultEvent
 
 /**
  * Claude itself doing something: with no turn open, it began one by itself (a background task of
@@ -73,6 +76,10 @@ export function parseStreamLine(line: string): ClaudeEvent[] {
   if (message.type === 'system' && message.subtype === 'init') {
     if (!isSessionId(message.session_id)) return []
     return [{ kind: 'init', sessionId: message.session_id, ...(typeof message.model === 'string' ? { model: message.model } : {}) }]
+  }
+  if (message.type === 'system' && message.subtype === 'compact_boundary') {
+    const meta = isRecord(message.compact_metadata) ? message.compact_metadata : {}
+    return [{ kind: 'compact', preTokens: numberOrUndefined(meta.pre_tokens) ?? 0 }]
   }
   // The router writes plain-string messages; tool results come back as arrays and are not replays.
   if (message.type === 'user' && message.isReplay === true && isRecord(message.message)) {
