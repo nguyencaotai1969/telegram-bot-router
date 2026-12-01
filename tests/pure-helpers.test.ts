@@ -204,7 +204,7 @@ describe('config', () => {
     expect(() => loadConfig({ ...base, CONTEXT_WARN_TOKENS: '150k' })).toThrow('CONTEXT_WARN_TOKENS')
   })
 
-  test('auto compact: 200k by default, 0 leaves it to Claude Code, under 100k is refused', () => {
+  test('auto compact: 600k by default, 0 leaves it to Claude Code, under 100k is refused', () => {
     // Arrange
     const base = { TELEGRAM_BOT_TOKEN: token, ALLOWED_USER_IDS: '1' }
 
@@ -214,7 +214,7 @@ describe('config', () => {
     const custom = autoCompactEnv(loadConfig({ ...base, AUTO_COMPACT_TOKENS: '300000' }))
 
     // Assert
-    expect(byDefault).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' })
+    expect(byDefault).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '600000' })
     expect(off).toEqual({})
     expect(custom).toEqual({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' })
     expect(() => loadConfig({ ...base, AUTO_COMPACT_TOKENS: '50000' })).toThrow('AUTO_COMPACT_TOKENS')

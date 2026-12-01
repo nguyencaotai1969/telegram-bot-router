@@ -110,7 +110,7 @@ export function loadConfig(env: Env = process.env): RouterConfig {
   const claudeModel = env.CLAUDE_MODEL?.trim() || undefined
   if (claudeModel && !isModelName(claudeModel)) throw new Error('CLAUDE_MODEL không hợp lệ')
   const claudeBinary = claudeBinaryLocator(env.CLAUDE_BIN?.trim() || undefined)
-  const autoCompactTokens = boundedInt(env, 'AUTO_COMPACT_TOKENS', 200_000, 0, 10_000_000)
+  const autoCompactTokens = boundedInt(env, 'AUTO_COMPACT_TOKENS', 600_000, 0, 10_000_000)
   if (autoCompactTokens > 0 && autoCompactTokens < MIN_AUTO_COMPACT_TOKENS) {
     throw new Error(`AUTO_COMPACT_TOKENS phải là 0 (tắt) hoặc từ ${MIN_AUTO_COMPACT_TOKENS} trở lên`)
   }
