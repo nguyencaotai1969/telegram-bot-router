@@ -5,6 +5,7 @@ import { killAllRunsSync } from './claude-process-kill'
 import { loadConfig } from './config'
 import { MediaGroupCollector } from './media-group-collector'
 import { MessageRouter } from './message-router'
+import { formatElapsed } from './progress-status'
 import { RunScheduler } from './run-scheduler'
 import { acquireSingleInstanceLock } from './single-instance-lock'
 import { TelegramApi, TelegramApiError } from './telegram-api'
@@ -88,22 +89,31 @@ function installShutdown(): void {
 /** Long polling. The offset is saved before a batch is handled, so a crash never runs a message twice. */
 async function pollForever(api: TelegramApi, store: TopicStore, onUpdate: (update: TgUpdate) => void): Promise<never> {
   let backoffMs = 1000
+  /** Since when Telegram cannot be reached (a 5xx, a timeout, no network): said once, not on every retry. */
+  let lostSince: number | undefined
   for (;;) {
     try {
       const updates = await api.getUpdates(store.lastUpdateId + 1)
+      if (lostSince !== undefined) console.log(`✅ Đã kết nối lại Telegram sau ${formatElapsed(Date.now() - lostSince)}.`)
+      lostSince = undefined
       if (updates.length > 0) store.setLastUpdateId(Math.max(...updates.map(update => update.update_id)))
       for (const update of updates) onUpdate(update)
       backoffMs = 1000
     } catch (err) {
       if (err instanceof TelegramApiError && err.code === 401) throw new Error('Token bot sai (401). Kiểm tra TELEGRAM_BOT_TOKEN.')
       const conflict = err instanceof TelegramApiError && err.code === 409
-      console.error(
-        conflict
-          ? '⚠️ 409: bot này đang được chương trình khác nhận tin (ví dụ plugin Telegram của Claude Code). Mỗi bot chỉ dùng ở một nơi.'
-          : `⚠️ Lỗi nhận tin: ${errorText(err)}`,
-      )
+      // Telegram's own hiccup (5xx) or the network (0: timeout, no connection): it passes by itself.
+      const passing = err instanceof TelegramApiError && (err.code === 0 || err.code >= 500)
+      if (conflict) {
+        console.error('⚠️ 409: bot này đang được chương trình khác nhận tin (ví dụ plugin Telegram của Claude Code). Mỗi bot chỉ dùng ở một nơi.')
+      } else if (!passing) {
+        console.error(`⚠️ Lỗi nhận tin: ${errorText(err)}`)
+      } else if (lostSince === undefined) {
+        lostSince = Date.now()
+        console.warn(`⚠️ Tạm mất kết nối Telegram (${errorText(err)}). Bot tự thử lại, không cần làm gì.`)
+      }
       await Bun.sleep(backoffMs)
-      backoffMs = Math.min(backoffMs * 2, 30_000)
+      backoffMs = Math.min(backoffMs * 2, 10_000) // a getUpdates is cheap: back soon after the network is
     }
   }
 }

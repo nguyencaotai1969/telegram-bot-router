@@ -4,6 +4,7 @@ import { hasAttachment } from './telegram-attachments'
 import type { TgCallbackQuery, TgMessage } from './telegram-types'
 import { answerApiSetup, awaitsApiSetup, cancelApiSetup, onApiButton } from './topic-api-setup-steps'
 import { onModelButton } from './topic-model-choice'
+import { answerByText, onQuestionButton } from './topic-question-buttons'
 import { answerServerSetup, awaitsServerSetup, cancelServerSetup, onServerButton } from './topic-server-setup-steps'
 import { onSkillButton } from './topic-skill-choice'
 import { topicKey } from './topic-store'
@@ -52,6 +53,7 @@ export class MessageRouter {
       const panel = contextOf(message)
       const data = query.data ?? ''
       const handled =
+        (await onQuestionButton(this.deps.api, panel, data, query.id)) ||
         (await onModelButton(this.deps, panel, data, query.id)) ||
         (await onSkillButton(this.deps, panel, data, query.id, message.text)) ||
         (await onApiButton(this.deps, panel, data, query.id, query.from.id)) ||
@@ -118,6 +120,8 @@ export class MessageRouter {
       await answerServerSetup(this.deps, ctx, text)
       return
     }
+    // Claude waits on a question it asked: what the user types is their answer, not a new message (files still go to Claude).
+    if (!album.some(hasAttachment) && answerByText(this.deps.api, ctx.key, text)) return
     // Every part of an album must come from the same person, in the same topic.
     const parts = album.filter(m => m.from?.id === from.id && contextOf(m).key === ctx.key)
     if (!text && !parts.some(hasAttachment)) return // sticker, poll, service message…

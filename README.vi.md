@@ -113,7 +113,7 @@ Gõ `/` trong group sẽ hiện các lệnh trên; trong chat riêng với bot c
 
 - Máy phải bật và cửa sổ `start-router.cmd` phải mở. Muốn bot tự chạy khi đăng nhập Windows: tạo shortcut tới `start-router.cmd` trong thư mục `shell:startup`.
 - Tin đầu tiên (hoặc tin đầu sau `/stop`, `/new`, khởi động lại bot) phải mở Claude nên chậm hơn vài giây; các tin sau thì không.
-- Khi cần bạn quyết định, Claude dừng lại và hỏi trong câu trả lời. Bạn trả lời trong topic là tiếp tục. Nhắn thêm giữa chừng thì Claude đọc ở bước kế tiếp.
+- Khi cần bạn quyết định, Claude hỏi như trong VS Code (tool AskUserQuestion): Claude dừng giữa chừng, bot gửi câu hỏi ❓ kèm **nút bấm**. Chọn một thì bấm là xong; chọn nhiều thì bấm để đánh dấu ✅ rồi bấm 📨 Gửi; muốn trả lời khác thì cứ nhắn vào topic, tin đó thành câu trả lời. Có nhiều câu hỏi thì lần lượt từng câu. Trả lời xong Claude làm tiếp ngay trong việc đang dở. Thời gian chờ vẫn tính vào `RUN_TIMEOUT_MINUTES`; `/stop` thì bỏ câu hỏi. Nhắn thêm giữa chừng thì Claude đọc ở bước kế tiếp.
 - Tin gửi lúc bot tắt quá `STALE_MESSAGE_MINUTES` phút (mặc định 10) bị bỏ qua, để bot không tự chạy những việc cũ khi bật lại.
 - Một việc chạy quá `RUN_TIMEOUT_MINUTES` phút (mặc định 60) bị dừng.
 - Trạng thái (topic → thư mục, phiên) nằm trong `data/state.json`.

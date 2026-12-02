@@ -35,14 +35,31 @@ export type TextEvent = { kind: 'text'; text: string }
 /** A tool call, as one line for the progress message. `sub`: a sub-agent's, which may go on after the turn's result. */
 export type ToolEvent = { kind: 'tool'; line: string; sub: boolean }
 
-export type ClaudeEvent = InitEvent | ToolEvent | TextEvent | ReplayEvent | ContextEvent | CompactEvent | CompactingEvent | ResultEvent
+/** One question of AskUserQuestion. */
+export interface Question {
+  question: string
+  header?: string
+  multiSelect: boolean
+  options: { label: string; description?: string }[]
+}
+
+/** Claude asks the user (AskUserQuestion) and waits until the router answers `requestId` with `input` plus the answers. */
+export type QuestionEvent = { kind: 'question'; requestId: string; input: Json; questions: Question[] }
+
+/**
+ * Another ask (`--permission-prompt-tool stdio`). Even with --dangerously-skip-permissions Claude Code still asks
+ * for some (a dangerous rm, its own settings): nobody can approve them from Telegram, so the router declines, as -p did.
+ */
+export type PermissionRequest = { kind: 'permission'; requestId: string; input: Json }
+
+export type ClaudeEvent = InitEvent | ToolEvent | TextEvent | ReplayEvent | ContextEvent | CompactEvent | CompactingEvent | QuestionEvent | ResultEvent
 
 /**
  * Claude itself doing something: with no turn open, it began one by itself (a background task of
  * its own finished), maybe by compacting first. A sub-agent still working in the background is not Claude starting a turn.
  */
-export function startsTurn(event: ClaudeEvent): boolean {
-  return event.kind === 'text' || (event.kind === 'tool' && !event.sub) || event.kind === 'result' || event.kind === 'compacting'
+export function startsTurn(event: ClaudeEvent | PermissionRequest): boolean {
+  return ['text', 'result', 'compacting', 'question'].includes(event.kind) || (event.kind === 'tool' && !event.sub)
 }
 
 const TOOL_ICONS: Record<string, string> = {
@@ -68,7 +85,7 @@ const isRecord = (value: unknown): value is Json => typeof value === 'object' &&
 const numberOrUndefined = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
 
 /** Turns one stream-json line into the events the router shows. Unknown or broken lines give nothing. */
-export function parseStreamLine(line: string): ClaudeEvent[] {
+export function parseStreamLine(line: string): (ClaudeEvent | PermissionRequest)[] {
   let message: unknown
   try {
     message = JSON.parse(line)
@@ -76,6 +93,14 @@ export function parseStreamLine(line: string): ClaudeEvent[] {
     return []
   }
   if (!isRecord(message)) return []
+  if (message.type === 'control_request' && isRecord(message.request) && message.request.subtype === 'can_use_tool') {
+    const { request } = message
+    if (typeof message.request_id !== 'string') return []
+    const input = isRecord(request.input) ? request.input : {}
+    const questions = request.tool_name === 'AskUserQuestion' ? questionsOf(input.questions) : []
+    if (questions.length > 0) return [{ kind: 'question', requestId: message.request_id, input, questions }]
+    return [{ kind: 'permission', requestId: message.request_id, input }]
+  }
   if (message.type === 'system' && message.subtype === 'init') {
     if (!isSessionId(message.session_id)) return []
     return [{ kind: 'init', sessionId: message.session_id, ...(typeof message.model === 'string' ? { model: message.model } : {}) }]
@@ -94,6 +119,8 @@ export function parseStreamLine(line: string): ClaudeEvent[] {
     // A sub-agent's messages (parent_tool_use_id set) are its own: neither its words nor its context are the session's.
     const ownThread = !message.parent_tool_use_id
     for (const block of message.message.content) {
+      // AskUserQuestion shows as its question (the permission request right after), so Claude's words before it go out with it.
+      if (isRecord(block) && block.type === 'tool_use' && block.name === 'AskUserQuestion') continue
       if (isRecord(block) && block.type === 'tool_use' && typeof block.name === 'string') {
         events.push({ kind: 'tool', line: describeToolUse(block.name, block.input), sub: !ownThread })
       } else if (ownThread && isRecord(block) && block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
@@ -119,6 +146,21 @@ export function parseStreamLine(line: string): ClaudeEvent[] {
     ]
   }
   return []
+}
+
+/** The well-formed questions of an AskUserQuestion call (each with a text and at least one option). */
+function questionsOf(value: unknown): Question[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(q => {
+    if (!isRecord(q) || typeof q.question !== 'string' || !q.question.trim() || !Array.isArray(q.options)) return []
+    const options = q.options.flatMap(o =>
+      isRecord(o) && typeof o.label === 'string' && o.label.trim()
+        ? [{ label: o.label, ...(typeof o.description === 'string' && o.description.trim() ? { description: o.description } : {}) }]
+        : [],
+    )
+    if (options.length === 0) return []
+    return [{ question: q.question, ...(typeof q.header === 'string' && q.header.trim() ? { header: q.header } : {}), multiSelect: q.multiSelect === true, options }]
+  })
 }
 
 /** Everything the model read plus what it wrote: what the next call starts from. */

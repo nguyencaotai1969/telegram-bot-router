@@ -1,9 +1,10 @@
 import { basename } from 'node:path'
 import type { LiveSessionEnd } from './claude-runner'
-import type { CompactEvent, CompactingEvent, ContextEvent, InitEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
+import type { CompactEvent, CompactingEvent, ContextEvent, InitEvent, QuestionEvent, ResultEvent, TextEvent, ToolEvent } from './claude-stream-events'
 import { ProgressStatus } from './progress-status'
 import type { BotApi } from './telegram-api'
 import { sendOutgoingFiles, takeOutgoingFiles } from './telegram-outgoing-files'
+import { type Asker, askInTopic, dropQuestions } from './topic-question-buttons'
 import { errorText, postReply, reportTurn, type RunDeps, type RunInput, type TopicContext, type TurnOutcome } from './topic-run'
 
 /** A request and the bot's reply to it ("⏳ Bắt đầu…", "📨 …"), which the bot edits later. */
@@ -119,6 +120,17 @@ export class TopicTurn {
     }
   }
 
+  /**
+   * Claude asks the user (AskUserQuestion) and waits: what it said just before goes out, then its
+   * questions as buttons; `claude`, the process that asked, gets the answers. The run time limit still counts.
+   */
+  ask(event: QuestionEvent, claude: Asker): void {
+    this.release(true)
+    this.progress.addTool('❓ Claude hỏi bạn, đang chờ trả lời')
+    const { chatId, threadId, key } = this.first.ctx
+    this.post(askInTopic(this.deps.api, { chatId, threadId, key }, event, claude))
+  }
+
   /** Claude answered: the result line, which holds its last text. Reported after the topic's earlier posts. */
   answered(result: ResultEvent, compactedFrom?: number): void {
     this.close()
@@ -138,18 +150,20 @@ export class TopicTurn {
     this.post(() => reportTurn(this.deps, this.first.ctx, this.cwd, this.progress, outcome))
   }
 
-  private release(): void {
+  /** `asking`: Claude's text leads into its question, so it goes out even when it answers no message. */
+  private release(asking = false): void {
     const said = this.held
     this.held = undefined
     if (!said) return
     const { text, files } = takeOutgoingFiles(said, this.cwd)
     const owed = text ? this.owed : undefined
     if (owed) this.owed = undefined
-    if (!owed && files.length === 0) return // talk between steps: the progress shows the steps
+    const say = text && (owed || asking)
+    if (!say && files.length === 0) return // talk between steps: the progress shows the steps
     const { api } = this.deps
     const place = { chatId: this.first.ctx.chatId, threadId: this.first.ctx.threadId, replyTo: owed?.ctx.messageId }
     this.post(async () => {
-      if (owed) await postReply(api, owed.ctx, text)
+      if (say) await postReply(api, { ...place, messageId: place.replyTo }, text)
       await sendOutgoingFiles(api, place, files)
     })
   }
@@ -158,6 +172,7 @@ export class TopicTurn {
     this.held = undefined // the result line carries it, or the turn was cut short
     clearTimeout(this.timer)
     this.progress.freeze()
+    dropQuestions(this.deps.api, this.first.ctx.key) // Claude waits on nothing any more
   }
 }
 

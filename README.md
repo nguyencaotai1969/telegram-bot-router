@@ -17,6 +17,7 @@
 - ⚡ **Warm Claude process per topic**: the first message starts it, the next ones go straight in.
 - 📨 **Message while Claude works**: extra messages are fed into the running task, no waiting.
 - 🖼️ **Photos and files both ways**: send screenshots, albums or documents to Claude; ask Claude to send images or files back.
+- ❓ **Claude's questions as buttons, as in VS Code**: when Claude asks you to choose (AskUserQuestion), it waits mid-task; tap an option (or tick several, then Send), or type your own answer, and it goes on.
 - 🔔 **Claude keeps going on its own** when a background job (tests, build, agent) finishes.
 - ⏳ **Live progress**: one message is edited to show Claude's latest steps.
 - 🧠 **Session-size warnings** (tokens and message count), with a one-tap `/new`.
@@ -65,6 +66,7 @@ Bot:   Fixed 2 tests in tests/api.test.ts …
 | --- | --- |
 | Give a task | Just write it: "add a logout button to the header" |
 | Add details mid-task | Write again, no need to wait. The bot says "📨 sent into the running task"; Claude reads it at its next step |
+| Answer a question Claude asks | Tap an option under the ❓ question (several: tick them, then 📨 Send), or type your own answer. Claude waits, then goes on |
 | Show a bug or a design | Send a photo (or album, or file) with a caption: "the layout breaks like this, fix it" |
 | Get an image or file back | "take a screenshot of the home page and send it to me", "send me the report you made" |
 | Change model | `/model` and tap a button, or `/model opus` |
