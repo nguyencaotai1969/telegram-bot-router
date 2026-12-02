@@ -96,6 +96,8 @@ export class BusyPeriod implements ProcessOwner {
         this.note(taken, ACK.read)
         turn?.read(taken)
       }
+    } else if (event.kind === 'question') {
+      if (this.proc) turn?.ask(event, this.proc.live)
     } else if (event.kind !== 'result') {
       turn?.see(event)
     } else if (turn) {

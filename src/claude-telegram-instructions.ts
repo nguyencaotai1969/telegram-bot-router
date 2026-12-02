@@ -16,6 +16,7 @@ export const TELEGRAM_NOTE = [
   '(optionally 📎 <path> | <caption>). The router uploads it to this topic.',
   'Never send Telegram messages yourself (curl to api.telegram.org, a bot token from a file, the Telegram plugin):',
   'this topic is the only place the user reads you, anything sent another way lands in the wrong chat.',
-  'When a decision belongs to the user, stop and ask it in your final message.',
+  'When a decision belongs to the user, ask it with the AskUserQuestion tool: the user gets your options as buttons',
+  'in Telegram (or types their own answer) and you go on with the answer in the same turn.',
   'Reply in the language the user writes in.',
 ].join(' ')

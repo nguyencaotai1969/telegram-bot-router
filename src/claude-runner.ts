@@ -1,5 +1,5 @@
 import { killTree, trackRun } from './claude-process-kill'
-import { parseStreamLine, type ClaudeEvent } from './claude-stream-events'
+import { parseStreamLine, type ClaudeEvent, type QuestionEvent } from './claude-stream-events'
 import { TELEGRAM_NOTE } from './claude-telegram-instructions'
 import { ROUTER_ENV_KEYS } from './config'
 import { isSessionId } from './session-id'
@@ -16,6 +16,7 @@ const STDERR_TAIL_CHARS = 4000
 const DRAIN_GRACE_MS = 5000
 /** A killed process is reported as ended after this long, even if it has not gone yet. */
 const KILL_DEADLINE_MS = 10_000
+const NOT_APPROVABLE = 'Not allowed: the user drives this session from Telegram and cannot approve permission prompts. Do it another way or ask the user.'
 
 export interface LiveSessionRequest {
   command: readonly string[]
@@ -41,7 +42,8 @@ export interface LiveSessionEnd {
 
 export function claudeArgs(req: Pick<LiveSessionRequest, 'sessionId' | 'model' | 'settingsFile'>): string[] {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages']
-  args.push('--dangerously-skip-permissions', '--append-system-prompt', TELEGRAM_NOTE)
+  // stdio: AskUserQuestion comes to the router (else nobody answers it in -p and Claude goes on without an answer).
+  args.push('--dangerously-skip-permissions', '--permission-prompt-tool', 'stdio', '--append-system-prompt', TELEGRAM_NOTE)
   if (req.model) args.push('--model', req.model)
   if (req.settingsFile) args.push('--settings', req.settingsFile)
   if (req.sessionId !== undefined) {
@@ -98,6 +100,10 @@ export class ClaudeLiveSession {
     void proc.exited.then(trackRun(proc.pid))
     const reading = readLines(proc.stdout, line => {
       for (const event of parseStreamLine(line)) {
+        if (event.kind === 'permission') {
+          this.reply(event.requestId, { behavior: 'deny', message: NOT_APPROVABLE })
+          continue
+        }
         if (event.kind === 'init') this.sawInit = true
         try {
           req.onEvent(event)
@@ -139,6 +145,15 @@ export class ClaudeLiveSession {
   /** Switches the model of the turns to come, in this same process (`set_model`); undefined: Claude Code's default. */
   setModel(model: string | undefined): boolean {
     return this.write({ type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'set_model', ...(model ? { model } : {}) } })
+  }
+
+  /** Answers Claude's AskUserQuestion: `answers` maps each question's text to the user's answer. */
+  answerQuestion(event: QuestionEvent, answers: Record<string, string>): boolean {
+    return this.reply(event.requestId, { behavior: 'allow', updatedInput: { ...event.input, answers } })
+  }
+
+  private reply(requestId: string, response: object): boolean {
+    return this.write({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } })
   }
 
   private write(line: object): boolean {
